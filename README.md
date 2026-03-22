@@ -1,73 +1,59 @@
-# React + TypeScript + Vite
+# Snake AI dengan Q-Learning
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+Projek ini adalah implementasi game Snake klasik yang ditenagai oleh AI menggunakan algoritma **Q-Learning**. Dibuat dengan **React**, **TypeScript**, dan **Tailwind CSS v4**.
 
-Currently, two official plugins are available:
+## ✨ Fitur Utama
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+- **🧠 Smart AI**: Bot yang belajar melalui reinforcement learning (Q-Learning) untuk menghindari rintangan dan mencari makanan.
+- **🎮 Hybrid Mode**: Toggle antar mode **Manual** (Keyboard) dan **AI Auto-Pilot**.
+- **📊 Real-time Stats**: Dashboard skor, jumlah moves, dan status mode di layar.
+- **🛠️ Dev Mode Logger**: Sistem log performa AI yang tersimpan otomatis di folder `.dev/`.
+- **🚀 High-Speed Training**: Infrastruktur pelatihan model yang mampu menjalankan ribuan episode per detik.
 
-## React Compiler
+## 🛠️ Tech Stack
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+- **Frontend**: React 19, Vite 8, TypeScript 5.9
+- **Styling**: Tailwind CSS v4, Lucide React (Icons)
+- **AI Engine**: Custom Q-Learning Implementation
+- **Tools**: Husky, ESLint, lint-staged
 
-## Expanding the ESLint configuration
+## 🚀 Cara Menjalankan
 
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
-
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
-
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+### 1. Instalasi Dependensi
+Pastikan Anda sudah memiliki Node.js dan Yarn terinstal:
+```bash
+yarn install
 ```
 
-You can also install [eslint-plugin-react-x](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-dom) for React-specific lint rules:
-
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
-
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+### 2. Menjalankan Game (Development)
+Untuk memainkan game secara lokal:
+```bash
+yarn dev
 ```
+Buka [http://localhost:5173](http://localhost:5173) di browser Anda.
+
+### 3. Melatih AI (Training)
+Jika Anda ingin melatih model AI dari nol:
+```bash
+yarn train
+```
+Model yang terlatih akan disimpan secara otomatis di `src/ai/q-table.json`.
+
+## 🕹️ Cara Bermain
+
+1. **Mode Manual**: Gunakan tombol **Panah** atau **W, A, S, D** untuk mengarahkan ular.
+2. **Mode AI**: Klik tombol **AI Auto** untuk membiarkan bot mengambil alih.
+3. **Restart**: Klik tombol **Restart** jika game over atau ingin memulai sesi baru.
+
+## 📁 Struktur Projek
+
+- `src/game/`: Logika inti mesin game Snake.
+- `src/ai/`: Implementasi Q-Learning Agent dan State Encoder.
+- `src/components/`: Komponen UI (GameBoard, Snake, Food, dll).
+- `src/logger/`: Utilitas pencatatan log untuk development.
+- `scripts/`: Berisi skrip pelatihan model AI.
+- `docs/`: Dokumentasi teknis, glossary log, dan spesifikasi desain.
+
+---
+
+Dibuat untuk keperluan belajar reinforcement learning dalam lingkungan web modern.

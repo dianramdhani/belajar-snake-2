@@ -8,7 +8,8 @@
     "build": "tsc -b && vite build",
     "lint": "eslint .",
     "preview": "vite preview",
-    "prepare": "husky"
+    "prepare": "husky",
+    "train": "tsx scripts/train-ai.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.3.0",
