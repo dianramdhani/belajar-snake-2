@@ -1,5 +1,5 @@
-import { getDangerMask } from "../game/gameLogic"
-import { Direction, type GameState, type QTableData } from "../game/types"
+import { getDangerMask } from "../game/gameLogic.ts"
+import { Direction, type GameState, type QTableData } from "../game/types.ts"
 
 interface QLearningConfig {
   learningRate: number // α (alpha)

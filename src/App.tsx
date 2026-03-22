@@ -9,7 +9,7 @@ import { createInitialGameState, updateGame } from './game/gameLogic';
 import { Direction, type GameState, type LogEntry } from './game/types';
 import { devLogger } from './logger/devLogger';
 
-const GAME_SPEED = 500; // 30 FPS = ~33ms
+const GAME_SPEED = 33; // 30 FPS = ~33ms
 
 export const App: React.FC = () => {
   const [gameState, setGameState] = useState<GameState>(createInitialGameState());

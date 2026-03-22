@@ -1,10 +1,12 @@
-import { existsSync, mkdirSync, readFileSync,writeFileSync } from "fs"
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "fs"
+import os from "os"
 import { dirname, join } from "path"
 import { fileURLToPath } from "url"
+import { isMainThread, parentPort, Worker, workerData } from "worker_threads"
 
-import { QLearningAgent } from "../src/ai/QLearningAgent"
-import { encodeState } from "../src/ai/stateEncoder"
-import { createInitialGameState, updateGame } from "../src/game/gameLogic"
+import { QLearningAgent } from "../src/ai/QLearningAgent.ts"
+import { encodeState } from "../src/ai/stateEncoder.ts"
+import { createInitialGameState, updateGame } from "../src/game/gameLogic.ts"
 
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = dirname(__filename)
@@ -19,9 +21,8 @@ async function runEpisode(
 }> {
   let gameState = createInitialGameState()
   let prevEncoded = encodeState(gameState)
-  let prevAction: import("../src/game/types").Direction | null = null
+  let prevAction: import("../src/game/types.ts").Direction | null = null
 
-  // Ensure game doesn't run infinitely (e.g. going in loops forever)
   const MAX_MOVES = 2000
 
   while (!gameState.isGameOver && gameState.moves < MAX_MOVES) {
@@ -29,7 +30,6 @@ async function runEpisode(
     const newState = updateGame(gameState, action)
     const currEncoded = encodeState(newState)
 
-    // Calculate reward
     const prevDist =
       Math.abs(gameState.snake.body[0].x - gameState.food.x) +
       Math.abs(gameState.snake.body[0].y - gameState.food.y)
@@ -37,18 +37,17 @@ async function runEpisode(
       Math.abs(newState.snake.body[0].x - newState.food.x) +
       Math.abs(newState.snake.body[0].y - newState.food.y)
 
-    let reward = -0.1 // Normal move
+    let reward = -0.1
     if (newState.score > gameState.score) {
-      reward = 10 // Ate food
+      reward = 10
     } else if (newState.isGameOver) {
-      reward = -10 // Died
+      reward = -10
     } else if (currDist < prevDist) {
-      reward = 0.5 // Closer to food
+      reward = 0.5
     } else if (currDist > prevDist) {
-      reward = -0.5 // Farther from food
+      reward = -0.5
     }
 
-    // Update Q-table
     if (isTraining) {
       agent.update(
         prevEncoded.hash,
@@ -63,19 +62,12 @@ async function runEpisode(
     prevAction = action
   }
 
-  // Determine death cause
   const head = gameState.snake.body[0]
   let deathCause: "wall" | "self" = "wall"
 
   if (gameState.moves >= MAX_MOVES) {
-    // If timeout, just classify as self for metric simplicity, though death is technically timeout
     deathCause = "self"
-  } else if (
-    head.x < 0 ||
-    head.x >= 15 ||
-    head.y < 0 ||
-    head.y >= 15
-  ) {
+  } else if (head.x < 0 || head.x >= 15 || head.y < 0 || head.y >= 15) {
     deathCause = "wall"
   } else {
     deathCause = "self"
@@ -88,52 +80,32 @@ async function runEpisode(
   }
 }
 
-async function runValidation(agent: QLearningAgent, numGames: number = 100) {
-  console.log(`\nRunning validation (${numGames} games)...`)
-
-  let totalScore = 0
-  let maxScore = 0
-  let totalMoves = 0
-  const deathCauses = { wall: 0, self: 0 }
-
-  for (let i = 0; i < numGames; i++) {
-    const result = await runEpisode(agent, false)
-    totalScore += result.score
-    maxScore = Math.max(maxScore, result.score)
-    totalMoves += result.moves
-    deathCauses[result.deathCause]++
-
-    if ((i + 1) % 20 === 0) {
-      console.log(`  Validation progress: ${i + 1}/${numGames}`)
-    }
-  }
-
-  return {
-    averageScore: totalScore / numGames,
-    maxScore,
-    averageGameLength: totalMoves / numGames,
-    deathCauses: {
-      wall: (deathCauses.wall / numGames) * 100,
-      self: (deathCauses.self / numGames) * 100,
-      timeout: 0,
-    },
-  }
+// ================= MAIN THREAD =================
+if (isMainThread) {
+  trainMain().catch(console.error)
+} else {
+  trainWorker().catch(console.error)
 }
 
-async function train() {
-  console.log("=== Snake AI Training ===\n")
+async function trainMain() {
+  // Sisakan 1 core agar UI/Browser tidak lag saat latihan berjalan
+  const numCores = Math.max(1, os.cpus().length - 1)
+  console.log("=== Snake AI Training (MULTI-CORE NODE) ===\n")
   console.log("Configuration:")
-  console.log("  - Grid size: 15×15")
-  console.log("  - Training duration: 5 hours")
-  console.log("  - Target speed: Maximize\n")
+  console.log(`  - CPU Cores Utilized: ${numCores}`)
+  console.log(`  - Grid size: 15×15`)
+  console.log(`  - Training duration: 5 hours`)
+  console.log(`  - Target speed: Maximize\n`)
 
   const trainingDurationMs = 5 * 60 * 60 * 1000 // 5 hours
 
   const aiDir = join(__dirname, "../public/ai")
   const qTablePath = join(aiDir, "q-table.json")
-  
+
   let isResuming = false
-  let existingData: { qTable: Record<string, [number, number, number, number]> } | null = null
+  let existingData: {
+    qTable: Record<string, [number, number, number, number]>
+  } | null = null
 
   if (existsSync(qTablePath)) {
     try {
@@ -141,146 +113,186 @@ async function train() {
       if (data && data.qTable) {
         existingData = data
         isResuming = true
+        console.log(`Found existing Q-table, loading...`)
+        console.log(
+          `  ✓ Resumed from existing Q-table with ${Object.keys(
+            existingData!.qTable
+          ).length.toLocaleString()} states\n`
+        )
       }
     } catch (e) {
       console.warn("  ⚠ Failed to load existing Q-table, starting from scratch.", e)
     }
   }
 
-  const agent = new QLearningAgent({
-    learningRate: 0.1,
-    discountFactor: 0.9,
-    // Jika melanjutkan (AI sudah pintar), kita kurangi keinginan eksplorasinya (isengnya)
-    epsilonStart: isResuming ? 0.05 : 0.3,
-    epsilonEnd: isResuming ? 0.01 : 0.05,
-    trainingDuration: trainingDurationMs,
-  })
+  // Master memori QTable yang akan digabungkan dari sumbangan worker-worker
+  const masterQTable: Record<string, [number, number, number, number]> = existingData
+    ? existingData.qTable
+    : {}
 
-  // Start the timer for exploration decay
-  agent.startTraining()
-
-  if (isResuming && existingData) {
-    console.log(`Found existing Q-table, loading...`)
-    agent.qTable = existingData.qTable
-    console.log(`  ✓ Resumed from existing Q-table with ${Object.keys(agent.qTable).length.toLocaleString()} states`)
-    console.log(`  ✓ Auto-adjusted Exploration Rate (Epsilon) to 0.05 -> 0.01\n`)
-  } else {
-    console.log("No existing Q-table found. Starting from scratch.\n")
-  }
-
-  const startTime = Date.now()
-
-  let episodes = 0
+  let totalEpisodes = 0
   let totalScore = 0
   let maxScore = 0
-  const deathCauses = { wall: 0, self: 0 }
-  let checkpointCount = 0
 
-  console.log("Starting training...\n")
-
-  // For visual progress without filling terminal too fast
+  const startTime = Date.now()
   let lastLogTime = Date.now()
+  let lastCheckpointTime = Date.now()
 
-  while (Date.now() - startTime < trainingDurationMs) {
-    const batchStart = Date.now()
+  console.log("Starting multi-core training...\n")
 
-    // Run batch of episodes (e.g., for 1-2 seconds)
-    while (
-      Date.now() - batchStart < 2000 &&
-      Date.now() - startTime < trainingDurationMs
-    ) {
-      const result = await runEpisode(agent, true)
-      episodes++
-      totalScore += result.score
-      maxScore = Math.max(maxScore, result.score)
-      deathCauses[result.deathCause]++
-    }
+  const workers: Worker[] = []
 
-    const elapsed = (Date.now() - startTime) / 1000
+  for (let i = 0; i < numCores; i++) {
+    // Jalankan scripts/train-ai.ts kembali tapi kali ini akan masuk ke logic 'else'
+    const worker = new Worker(__filename, {
+      execArgv: ["--import", "tsx"],
+      workerData: {
+        isResuming,
+        trainingDurationMs,
+        initialQTable: masterQTable,
+      },
+    })
 
-    // Progress log every ~2 seconds
-    if (Date.now() - lastLogTime >= 2000) {
-      lastLogTime = Date.now()
-      const epsPerSec = episodes / elapsed
-      const avgScore = totalScore / episodes
+    worker.on("message", (msg) => {
+      if (msg.type === "BATCH_UPDATE") {
+        totalEpisodes += msg.episodes
+        totalScore += msg.score
+        if (msg.maxScore > maxScore) maxScore = msg.maxScore
+
+        // Menggabungkan Q-Table baru hasil penemuan thread ini ke Master
+        for (const [hash, values] of Object.entries(msg.updates)) {
+          masterQTable[hash] = values as [number, number, number, number]
+        }
+      }
+    })
+
+    worker.on("error", (err) => {
+      console.error(`Worker error:`, err)
+    })
+
+    workers.push(worker)
+  }
+
+  // Timer untuk monitor setiap 1 detik
+  const monitorInterval = setInterval(() => {
+    const now = Date.now()
+    const elapsed = (now - startTime) / 1000
+
+    // Log progress setiap 2 detik
+    if (now - lastLogTime >= 2000) {
+      lastLogTime = now
+      const epsPerSec = totalEpisodes / elapsed
+      const avgScore = totalEpisodes === 0 ? 0 : totalScore / totalEpisodes
 
       console.log(
         `[${(elapsed / 60).toFixed(1)}m] ` +
-          `Episodes: ${episodes.toLocaleString()} | ` +
+          `Episodes: ${totalEpisodes.toLocaleString()} | ` +
+          `Threads: ${numCores} | ` +
           `Speed: ${epsPerSec.toFixed(0)} eps/s | ` +
           `Avg Score: ${avgScore.toFixed(2)} | ` +
           `Max Score: ${maxScore}`
       )
     }
 
-    // Checkpoint directly to src/ai every 2 minutes! (Allows live preview with yarn dev)
-    if (Math.floor(elapsed / 120) > checkpointCount) {
-      checkpointCount++
-      const data = agent.getQTableData()
-      data.metadata.episodes = episodes
-      writeFileSync(qTablePath, JSON.stringify(data))
+    // Checkpoint setiap 2 menit langsung ke public/ai
+    if (now - lastCheckpointTime >= 120000) {
+      lastCheckpointTime = now
+
+      const outData = {
+        metadata: {
+          trainingDate: new Date().toISOString(),
+          episodes: totalEpisodes,
+          gridSize: 15,
+          trainingDuration: "5h",
+        },
+        qTable: masterQTable,
+      }
+      if (!existsSync(aiDir)) {
+        mkdirSync(aiDir, { recursive: true })
+      }
+      writeFileSync(qTablePath, JSON.stringify(outData))
       console.log(
-        `  ✓ Live checkpoint saved to game folder (${Object.keys(agent.qTable).length.toLocaleString()} states)`
+        `  ✓ Live checkpoint saved to game folder (${Object.keys(
+          masterQTable
+        ).length.toLocaleString()} states)`
       )
     }
-  }
 
-  const totalTime = (Date.now() - startTime) / 1000
+    // Kalau waktu latihan habis, matikan semua
+    if (now - startTime >= trainingDurationMs) {
+      clearInterval(monitorInterval)
+      for (const w of workers) {
+        w.terminate()
+      }
 
-  console.log("\n=== Training Complete ===\n")
-  console.log(`Duration: ${(totalTime / 60).toFixed(2)} minutes`)
-  console.log(`Total episodes: ${episodes.toLocaleString()}`)
-  console.log(
-    `Average speed: ${(episodes / totalTime).toFixed(0)} episodes/second`
-  )
-  console.log(
-    `Final Q-table size: ${Object.keys(
-      agent.qTable
-    ).length.toLocaleString()} entries`
-  )
-  console.log(`Overall average score: ${(totalScore / episodes).toFixed(2)}`)
-  console.log(`Max score achieved: ${maxScore}`)
-
-  // Validation
-  const validationResults = await runValidation(agent, 100)
-
-  console.log("\n=== Validation Results (100 games) ===\n")
-  console.log(`Average score: ${validationResults.averageScore.toFixed(2)}`)
-  console.log(`Max score: ${validationResults.maxScore}`)
-  console.log(
-    `Average game length: ${validationResults.averageGameLength.toFixed(
-      0
-    )} moves`
-  )
-  console.log(`Death causes:`)
-  console.log(
-    `  - Hit wall: ${validationResults.deathCauses.wall.toFixed(1)}%`
-  )
-  console.log(
-    `  - Hit self: ${validationResults.deathCauses.self.toFixed(1)}%`
-  )
-
-  // Export Q-table
-  const qTableData = agent.getQTableData()
-  qTableData.metadata.episodes = episodes
-  qTableData.metadata.trainingDuration = `${(totalTime / 60).toFixed(2)}m`
-  qTableData.metadata.validationResults = validationResults
-
-  if (!existsSync(aiDir)) {
-    mkdirSync(aiDir, { recursive: true })
-  }
-
-  writeFileSync(qTablePath, JSON.stringify(qTableData, null, 2))
-
-  console.log(`\n✓ Q-table saved to: public/ai/q-table.json`)
-  console.log(
-    `  File size: ${(JSON.stringify(qTableData).length / 1024).toFixed(
-      2
-    )} KB`
-  )
-
-  console.log("\n=== Training Session Complete ===\n")
+      // Final save
+      const outData = {
+        metadata: {
+          trainingDate: new Date().toISOString(),
+          episodes: totalEpisodes,
+          gridSize: 15,
+          trainingDuration: "5h",
+        },
+        qTable: masterQTable,
+      }
+      writeFileSync(qTablePath, JSON.stringify(outData))
+      console.log(`\n✓ Final Q-table saved to: public/ai/q-table.json`)
+      console.log(`=== Training Session Complete ===\n`)
+      process.exit(0)
+    }
+  }, 1000)
 }
 
-// Run training
-train().catch(console.error)
+// ================= WORKER THREAD =================
+async function trainWorker() {
+  const { isResuming, trainingDurationMs, initialQTable } = workerData
+
+  const agent = new QLearningAgent({
+    learningRate: 0.1,
+    discountFactor: 0.9,
+    epsilonStart: isResuming ? 0.05 : 0.3,
+    epsilonEnd: isResuming ? 0.01 : 0.05,
+    trainingDuration: trainingDurationMs,
+  })
+
+  // Load memori rute awal agar tidak bodoh
+  agent.qTable = initialQTable || {}
+  agent.startTraining()
+
+  const startTime = Date.now()
+  let localUpdates: Record<string, [number, number, number, number]> = {}
+
+  // Override fungsi update agen untuk melacak HANYA apa yang telah dipelajari/berubah dalam detik ini
+  const originalUpdate = agent.update.bind(agent)
+  agent.update = (stateHash, action, reward, nextStateHash) => {
+    originalUpdate(stateHash, action, reward, nextStateHash)
+    localUpdates[stateHash] = agent.qTable[stateHash]
+  }
+
+  while (Date.now() - startTime < trainingDurationMs) {
+    const batchStart = Date.now()
+    let batchScore = 0
+    let batchMaxScore = 0
+    let batchEpisodes = 0
+
+    // Jalankan perulangan episode sangat cepat selama 1 detik penuh
+    while (Date.now() - batchStart < 1000) {
+      const result = await runEpisode(agent, true)
+      batchEpisodes++
+      batchScore += result.score
+      if (result.score > batchMaxScore) batchMaxScore = result.score
+    }
+
+    // Laporkan ke Main Thread apa saja rute dan nilai yang baru saja ditemukan dalam 1 detik ini
+    parentPort?.postMessage({
+      type: "BATCH_UPDATE",
+      episodes: batchEpisodes,
+      score: batchScore,
+      maxScore: batchMaxScore,
+      updates: localUpdates,
+    })
+
+    // Bersihkan lagi array perubahan untuk detik berikutnya (agar pengiriman pesan ringan)
+    localUpdates = {}
+  }
+}

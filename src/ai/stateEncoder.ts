@@ -1,5 +1,5 @@
-import { getDangerMask } from "../game/gameLogic"
-import type { GameState } from "../game/types"
+import { getDangerMask } from "../game/gameLogic.ts"
+import type { GameState } from "../game/types.ts"
 
 export interface EncodedState {
   hash: string

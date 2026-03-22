@@ -1,4 +1,4 @@
-import { Direction, type GameState, type Position, type Snake } from "./types"
+import { Direction, type GameState, type Position, type Snake } from "./types.ts"
 
 const GRID_SIZE = 15
 
