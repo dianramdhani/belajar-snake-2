@@ -36,16 +36,21 @@ async function runEpisode(
       Math.abs(newState.snake.body[0].x - newState.food.x) +
       Math.abs(newState.snake.body[0].y - newState.food.y)
 
-    // REWARD RANGE YANG TIDAK JOMPLANG & KREATIF
-    let reward = -0.01 // Penalti langkah sangat kecil agar tidak malas, tapi bebas berkeliling
+    // REWARD SHAPING
+    let reward = -0.01 // Penalti langkah kecil
     if (newState.isGameOver) {
       reward = -5.0 // Penalti mati
     } else if (newState.score > gameState.score) {
-      reward = 5.0 // Hadiah makan (Rentang cuma 1:25 terhadap jarak, bukan 1:50)
+      reward = 5.0 // Hadiah makan
     } else if (currDist < prevDist) {
-      reward = 0.2 // Hadiah mendekati apel (Tipis saja sebagai petunjuk)
-    } 
-    // Tidak ada penalti menjauhi apel agar AI berani bereksperimen rute memutar
+      reward = 0.2 // Hadiah mendekati apel
+    }
+
+    // Momentum bonus: reward kecil untuk tetap lurus
+    // Mencegah zigzag yang membuat badan padat dan mudah terjebak
+    if (!newState.isGameOver && newState.snake.direction === gameState.snake.direction) {
+      reward += 0.05
+    }
 
     if (isTraining) {
       agent.update(
