@@ -6,7 +6,7 @@ import { isMainThread, parentPort, Worker, workerData } from "worker_threads"
 
 import { QLearningAgent } from "../src/ai/QLearningAgent.ts"
 import { encodeState } from "../src/ai/stateEncoder.ts"
-import { createInitialGameState, updateGame } from "../src/game/gameLogic.ts"
+import { countReachableSpace,createInitialGameState, updateGame } from "../src/game/gameLogic.ts"
 
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = dirname(__filename)
@@ -36,20 +36,37 @@ async function runEpisode(
       Math.abs(newState.snake.body[0].x - newState.food.x) +
       Math.abs(newState.snake.body[0].y - newState.food.y)
 
+    // Hitung space reachable sebelum dan sesudah
+    const prevSpace = countReachableSpace(gameState.snake.body[0], gameState.snake)
+    const currSpace = countReachableSpace(newState.snake.body[0], newState.snake)
+    const spaceRatio = currSpace / prevSpace
+
     // REWARD SHAPING
-    let reward = -0.01 // Penalti langkah kecil
+    let reward = -0.05 // Penalti langkah lebih besar untuk efisiensi
     if (newState.isGameOver) {
       reward = -5.0 // Penalti mati
     } else if (newState.score > gameState.score) {
       reward = 5.0 // Hadiah makan
     } else if (currDist < prevDist) {
-      reward = 0.2 // Hadiah mendekati apel
+      // Reward mendekati food, tapi penalti jika space berkurang drastis
+      if (spaceRatio < 0.5) {
+        reward = -0.5 // Penalti memilih jalan sempit
+      } else {
+        reward = 0.3 // Hadiah mendekati dengan space aman
+      }
     }
 
-    // Momentum bonus: reward kecil untuk tetap lurus
+    // Reward untuk space reachable: dorong area luas
+    if (spaceRatio > 1.0) {
+      reward += 0.2 // Bonus jika space bertambah
+    } else if (spaceRatio < 0.8) {
+      reward -= 0.3 // Penalti jika space berkurang signifikan
+    }
+
+    // Momentum bonus: reward lebih besar untuk tetap lurus
     // Mencegah zigzag yang membuat badan padat dan mudah terjebak
     if (!newState.isGameOver && newState.snake.direction === gameState.snake.direction) {
-      reward += 0.05
+      reward += 0.2
     }
 
     if (isTraining) {

@@ -1,3 +1,4 @@
+import { countReachableSpace, updateGame } from "../game/gameLogic.ts"
 import { Direction, type GameState, type QTableData } from "../game/types.ts"
 import { encodeState } from "./stateEncoder.ts"
 
@@ -99,13 +100,19 @@ export class QLearningAgent {
       return safeActions[Math.floor(Math.random() * safeActions.length)]
     }
 
-    // Eksploitasi: Q-value terbaik di antara aksi AMAN
+    // Eksploitasi: Q-value terbaik, jika tie gunakan space reachable tertinggi
     let bestAction = safeActions[0]
     let bestValue = qValues[safeActions[0]]
+    let bestSpace = 0
 
     for (const action of safeActions) {
-      if (qValues[action] > bestValue) {
-        bestValue = qValues[action]
+      const value = qValues[action]
+      const simulatedState = updateGame(gameState, action)
+      const space = simulatedState.isGameOver ? 0 : countReachableSpace(simulatedState.snake.body[0], simulatedState.snake)
+      
+      if (value > bestValue || (value === bestValue && space > bestSpace)) {
+        bestValue = value
+        bestSpace = space
         bestAction = action
       }
     }
