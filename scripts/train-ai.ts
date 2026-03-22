@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, writeFileSync } from "fs"
+import { existsSync, mkdirSync, readFileSync,writeFileSync } from "fs"
 import { dirname, join } from "path"
 import { fileURLToPath } from "url"
 
@@ -124,21 +124,49 @@ async function train() {
   console.log("=== Snake AI Training ===\n")
   console.log("Configuration:")
   console.log("  - Grid size: 15×15")
-  console.log("  - Training duration: 10 minutes")
+  console.log("  - Training duration: 5 hours")
   console.log("  - Target speed: Maximize\n")
 
-  const trainingDurationMs = 10 * 60 * 1000
+  const trainingDurationMs = 5 * 60 * 60 * 1000 // 5 hours
+
+  const aiDir = join(__dirname, "../public/ai")
+  const qTablePath = join(aiDir, "q-table.json")
+  
+  let isResuming = false
+  let existingData: { qTable: Record<string, [number, number, number, number]> } | null = null
+
+  if (existsSync(qTablePath)) {
+    try {
+      const data = JSON.parse(readFileSync(qTablePath, "utf-8"))
+      if (data && data.qTable) {
+        existingData = data
+        isResuming = true
+      }
+    } catch (e) {
+      console.warn("  ⚠ Failed to load existing Q-table, starting from scratch.", e)
+    }
+  }
 
   const agent = new QLearningAgent({
     learningRate: 0.1,
     discountFactor: 0.9,
-    epsilonStart: 0.3,
-    epsilonEnd: 0.05,
+    // Jika melanjutkan (AI sudah pintar), kita kurangi keinginan eksplorasinya (isengnya)
+    epsilonStart: isResuming ? 0.05 : 0.3,
+    epsilonEnd: isResuming ? 0.01 : 0.05,
     trainingDuration: trainingDurationMs,
   })
 
   // Start the timer for exploration decay
   agent.startTraining()
+
+  if (isResuming && existingData) {
+    console.log(`Found existing Q-table, loading...`)
+    agent.qTable = existingData.qTable
+    console.log(`  ✓ Resumed from existing Q-table with ${Object.keys(agent.qTable).length.toLocaleString()} states`)
+    console.log(`  ✓ Auto-adjusted Exploration Rate (Epsilon) to 0.05 -> 0.01\n`)
+  } else {
+    console.log("No existing Q-table found. Starting from scratch.\n")
+  }
 
   const startTime = Date.now()
 
@@ -185,19 +213,14 @@ async function train() {
       )
     }
 
-    // Checkpoint every 2 minutes
+    // Checkpoint directly to src/ai every 2 minutes! (Allows live preview with yarn dev)
     if (Math.floor(elapsed / 120) > checkpointCount) {
       checkpointCount++
-      const devDir = join(__dirname, "../.dev")
-      if (!existsSync(devDir)) {
-        mkdirSync(devDir, { recursive: true })
-      }
-      const checkpointPath = join(devDir, "q-table-checkpoint.json")
       const data = agent.getQTableData()
       data.metadata.episodes = episodes
-      writeFileSync(checkpointPath, JSON.stringify(data))
+      writeFileSync(qTablePath, JSON.stringify(data))
       console.log(
-        `  ✓ Checkpoint saved (${Object.keys(agent.qTable).length} states)`
+        `  ✓ Live checkpoint saved to game folder (${Object.keys(agent.qTable).length.toLocaleString()} states)`
       )
     }
   }
@@ -243,15 +266,13 @@ async function train() {
   qTableData.metadata.trainingDuration = `${(totalTime / 60).toFixed(2)}m`
   qTableData.metadata.validationResults = validationResults
 
-  const aiDir = join(__dirname, "../src/ai")
   if (!existsSync(aiDir)) {
     mkdirSync(aiDir, { recursive: true })
   }
 
-  const qTablePath = join(aiDir, "q-table.json")
   writeFileSync(qTablePath, JSON.stringify(qTableData, null, 2))
 
-  console.log(`\n✓ Q-table saved to: ${qTablePath}`)
+  console.log(`\n✓ Q-table saved to: public/ai/q-table.json`)
   console.log(
     `  File size: ${(JSON.stringify(qTableData).length / 1024).toFixed(
       2
