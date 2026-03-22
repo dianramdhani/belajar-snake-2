@@ -221,7 +221,7 @@ stateHash = `${headX},${headY},${direction},${foodX},${foodY},${dangerMask}`
 ## 6. File Structure
 
 ```
-belajar-snack/
+belajar-snake/
 ├── prd.md                      # This file
 ├── docs/
 │   ├── snake-ai-design.md      # Design specification
