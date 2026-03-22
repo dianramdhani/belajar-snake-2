@@ -100,12 +100,12 @@ export function updateGame(gameState: GameState, action: Direction): GameState {
     newHead.y < 0 ||
     newHead.y >= GRID_SIZE
   ) {
-    return { ...gameState, isGameOver: true }
+    return { ...gameState, isGameOver: true, moves: gameState.moves + 1 }
   }
 
   // Check body collision
   if (gameState.snake.body.some((seg) => seg.x === newHead.x && seg.y === newHead.y)) {
-    return { ...gameState, isGameOver: true }
+    return { ...gameState, isGameOver: true, moves: gameState.moves + 1 }
   }
 
   const newBody = [newHead, ...gameState.snake.body]

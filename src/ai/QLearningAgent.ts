@@ -67,22 +67,46 @@ export class QLearningAgent {
   }
 
   selectAction(gameState: GameState, isTraining: boolean = false): Direction {
-    const stateHash = encodeState(gameState).hash
-    const qValues = this.getQValues(stateHash)
+    const encoded = encodeState(gameState)
+    const qValues = this.getQValues(encoded.hash)
 
-    // Exploration: random action
-    if (isTraining && Math.random() < this.getEpsilon()) {
-      return Math.floor(Math.random() * 4) as Direction
+    // Tentukan aksi yang AMAN (tidak langsung mati)
+    // dangerMask bits: N=0, NE=1, E=2, SE=3, S=4, SW=5, W=6, NW=7
+    // Direction mapping: UP=0→bit0(N), RIGHT=1→bit2(E), DOWN=2→bit4(S), LEFT=3→bit6(W)
+    const dirToBit = [0, 2, 4, 6]
+    const oppositeDir = [2, 3, 0, 1] // UP↔DOWN, RIGHT↔LEFT
+
+    const safeActions: Direction[] = []
+    for (let d = 0; d < 4; d++) {
+      // Lewati arah berlawanan (akan diabaikan oleh updateGame)
+      if (d === oppositeDir[gameState.snake.direction]) continue
+      // Lewati arah berbahaya (tembok atau badan ular)
+      if (encoded.dangerMask & (1 << dirToBit[d])) continue
+      safeActions.push(d as Direction)
     }
 
-    // Exploitation: best Q-value
-    let bestAction: Direction = Direction.UP
-    let bestValue = qValues[0]
+    // Jika tidak ada aksi aman, izinkan semua arah non-opposite (terjebak)
+    if (safeActions.length === 0) {
+      for (let d = 0; d < 4; d++) {
+        if (d !== oppositeDir[gameState.snake.direction]) {
+          safeActions.push(d as Direction)
+        }
+      }
+    }
 
-    for (let i = 1; i < 4; i++) {
-      if (qValues[i] > bestValue) {
-        bestValue = qValues[i]
-        bestAction = i as Direction
+    // Eksplorasi: aksi acak dari pilihan AMAN saja
+    if (isTraining && Math.random() < this.getEpsilon()) {
+      return safeActions[Math.floor(Math.random() * safeActions.length)]
+    }
+
+    // Eksploitasi: Q-value terbaik di antara aksi AMAN
+    let bestAction = safeActions[0]
+    let bestValue = qValues[safeActions[0]]
+
+    for (const action of safeActions) {
+      if (qValues[action] > bestValue) {
+        bestValue = qValues[action]
+        bestAction = action
       }
     }
 

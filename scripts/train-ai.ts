@@ -17,7 +17,7 @@ async function runEpisode(
 ): Promise<{
   score: number
   moves: number
-  deathCause: "wall" | "self"
+  deathCause: "wall" | "self" | "timeout"
 }> {
   let gameState = createInitialGameState()
   let prevEncoded = encodeState(gameState)
@@ -60,11 +60,21 @@ async function runEpisode(
     prevEncoded = currEncoded
   }
 
+  // Penalti timeout: AI yang berputar tanpa tujuan harus dihukum
+  if (!gameState.isGameOver && gameState.moves >= MAX_MOVES && isTraining) {
+    agent.update(
+      prevEncoded.hash,
+      gameState.snake.direction,
+      -3.0, // Penalti timeout (lebih ringan dari mati, tapi cukup tegas)
+      prevEncoded.hash
+    )
+  }
+
   const head = gameState.snake.body[0]
-  let deathCause: "wall" | "self" = "wall"
+  let deathCause: "wall" | "self" | "timeout" = "wall"
 
   if (gameState.moves >= MAX_MOVES) {
-    deathCause = "self"
+    deathCause = "timeout"
   } else if (head.x < 0 || head.x >= 15 || head.y < 0 || head.y >= 15) {
     deathCause = "wall"
   } else {
@@ -191,6 +201,20 @@ async function trainMain() {
     if (now - startTime >= trainingDurationMs) {
       clearInterval(monitorInterval)
       for (const w of workers) w.terminate()
+
+      // Final save: simpan Q-table terakhir sebelum keluar
+      const finalData = {
+        metadata: {
+          trainingDate: new Date().toISOString(),
+          episodes: totalEpisodes,
+          gridSize: 15,
+        },
+        qTable: masterQTable,
+      }
+      if (!existsSync(aiDir)) mkdirSync(aiDir, { recursive: true })
+      writeFileSync(qTablePath, JSON.stringify(finalData))
+      console.log(`\n  ✓ Final save completed (${Object.keys(masterQTable).length} states)`)
+      console.log(`  ✓ Total episodes: ${totalEpisodes.toLocaleString()}`)
       process.exit(0)
     }
   }, 1000)
@@ -216,7 +240,8 @@ async function trainWorker() {
   const originalUpdate = agent.update.bind(agent)
   agent.update = (stateHash, action, reward, nextStateHash) => {
     originalUpdate(stateHash, action, reward, nextStateHash)
-    localUpdates[stateHash] = agent.qTable[stateHash]
+    // Shallow-copy agar tidak ada race condition saat postMessage serialize
+    localUpdates[stateHash] = [...agent.qTable[stateHash]] as [number, number, number, number]
   }
 
   while (Date.now() - startTime < trainingDurationMs) {
