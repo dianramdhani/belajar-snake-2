@@ -1,5 +1,5 @@
-import { getDangerMask } from "../game/gameLogic.ts"
 import { Direction, type GameState, type QTableData } from "../game/types.ts"
+import { encodeState } from "./stateEncoder.ts"
 
 interface QLearningConfig {
   learningRate: number // α (alpha)
@@ -44,12 +44,7 @@ export class QLearningAgent {
     }
   }
 
-  encodeState(gameState: GameState): string {
-    const head = gameState.snake.body[0]
-    const dangerMask = getDangerMask(gameState.snake)
 
-    return `${head.x},${head.y},${gameState.snake.direction},${gameState.food.x},${gameState.food.y},${dangerMask}`
-  }
 
   getQValues(stateHash: string): [number, number, number, number] {
     return this.qTable[stateHash] || [0, 0, 0, 0]
@@ -72,7 +67,7 @@ export class QLearningAgent {
   }
 
   selectAction(gameState: GameState, isTraining: boolean = false): Direction {
-    const stateHash = this.encodeState(gameState)
+    const stateHash = encodeState(gameState).hash
     const qValues = this.getQValues(stateHash)
 
     // Exploration: random action

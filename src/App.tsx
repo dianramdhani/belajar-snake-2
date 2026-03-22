@@ -9,7 +9,7 @@ import { createInitialGameState, updateGame } from './game/gameLogic';
 import { Direction, type GameState, type LogEntry } from './game/types';
 import { devLogger } from './logger/devLogger';
 
-const GAME_SPEED = 33; // 30 FPS = ~33ms
+const GAME_SPEED = 40; // 30 FPS = ~33ms
 
 export const App: React.FC = () => {
   const [gameState, setGameState] = useState<GameState>(createInitialGameState());
@@ -96,7 +96,7 @@ export const App: React.FC = () => {
             isExploring: false,
             distanceToFood: Math.abs(prev.snake.body[0].x - prev.food.x) + 
                            Math.abs(prev.snake.body[0].y - prev.food.y),
-            dangerLevel: encoded.dangerMask.toString(2).split('1').length - 1,
+            dangerLevel: encoded.dangerMask,
             gameLength: prev.moves,
           };
           
